@@ -1,0 +1,21 @@
+name: Build APK 2
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: kivy/buildozer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nome da app
+        run: sed -i 's/title = Jos-Cris/title = JOS-CRIS/' buildozer.spec
+      - name: Preparar ferramentas
+        run: yes | buildozer android debug || true
+      - name: Instalar build-tools de teste
+        run: yes | /github/home/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=/github/home/.buildozer/android/platform/android-sdk --channel=3 "build-tools;38.0.0rc1"
+      - name: Compilar APK
+        run: yes | buildozer android debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jos-Cris-APK
+          path: bin/*.apk
