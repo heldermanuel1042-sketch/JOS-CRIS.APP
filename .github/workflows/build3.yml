@@ -1,0 +1,26 @@
+name: Build APK 3
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: kivy/buildozer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nome da app
+        run: sed -i 's/title = Jos-Cris/title = JOS-CRIS/' buildozer.spec
+      - name: Preparar ferramentas
+        run: yes | buildozer android debug || true
+      - name: Enganar o build-tools
+        run: |
+          SDK=/github/home/.buildozer/android/platform/android-sdk
+          yes | $SDK/tools/bin/sdkmanager --sdk_root=$SDK "build-tools;34.0.0" "platforms;android-34"
+          cp -r $SDK/build-tools/34.0.0 $SDK/build-tools/38.0.0rc1
+          sed -i 's/34.0.0/38.0.0rc1/g' $SDK/build-tools/38.0.0rc1/source.properties $SDK/build-tools/38.0.0rc1/package.xml || true
+          ls $SDK/build-tools
+      - name: Compilar APK
+        run: yes | buildozer android debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jos-Cris-APK
+          path: bin/*.apk
