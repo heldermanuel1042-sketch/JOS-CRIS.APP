@@ -1,0 +1,84 @@
+name: Build APK 11 Release
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: kivy/buildozer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ajustar receita e corrigir icone
+        run: |
+          sed -i 's/title = Jos-Cris/title = JOS-CRIS/' buildozer.spec
+          sed -i 's/android.ndk = 25b/android.ndk = 28c/' buildozer.spec
+          sed -i 's/android.archs = arm64-v8a, armeabi-v7a/android.archs = arm64-v8a/' buildozer.spec
+          sed -i 's/^version =.*/version = 1.0/' buildozer.spec
+          python3 - << 'EOF'
+          linhas = open('buildozer.spec').read().splitlines()
+          linhas = [l for l in linhas if 'release_artifact' not in l]
+          saida = []
+          for l in linhas:
+              saida.append(l)
+              if l.startswith('android.ndk ='):
+                  saida.append('android.release_artifact = apk')
+          open('buildozer.spec', 'w').write('\n'.join(saida) + '\n')
+          print('release_artifact = apk definido')
+          EOF
+          grep -E "title|version|package|icon|presplash|android\." buildozer.spec
+          file logo.png
+          pip install pillow
+          python3 - << 'EOF'
+          from PIL import Image
+          im = Image.open('logo.png')
+          print('antes:', im.format, im.size, im.mode)
+          im = im.convert('RGBA')
+          im.thumbnail((512, 512))
+          fundo = Image.new('RGBA', (512, 512), (255, 255, 255, 255))
+          fundo.paste(im, ((512 - im.width)//2, (512 - im.height)//2), im)
+          fundo.save('logo.png', 'PNG')
+          print('depois: PNG 512x512')
+          EOF
+          file logo.png
+      - name: Gerar a minha chave
+        run: |
+          keytool -genkeypair -v -keystore /tmp/joscris.keystore -alias joscris -keyalg RSA -keysize 2048 -validity 10000 -storepass joscris2026 -keypass joscris2026 -dname "CN=Jos-Cris, O=Complexo Escolar Jos-Cris, C=AO"
+          ls -la /tmp/joscris.keystore
+      - name: Preparar ferramentas
+        run: yes | buildozer android debug || true
+      - name: Enganar o build-tools e assinar licencas
+        run: |
+          SDK=/github/home/.buildozer/android/platform/android-sdk
+          yes | $SDK/tools/bin/sdkmanager --sdk_root=$SDK "build-tools;34.0.0" "platforms;android-34" || true
+          cp -r $SDK/build-tools/34.0.0 $SDK/build-tools/38.0.0rc1
+          sed -i 's/34.0.0/38.0.0rc1/g' $SDK/build-tools/38.0.0rc1/source.properties $SDK/build-tools/38.0.0rc1/package.xml || true
+          mkdir -p $SDK/licenses
+          printf "\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > $SDK/licenses/android-sdk-license
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > $SDK/licenses/android-sdk-preview-license
+          printf "\nd975f751698a77b662f1254ddbeed3901e976f5a\n" > $SDK/licenses/android-sdk-arm-dbt-license
+          yes | $SDK/tools/bin/sdkmanager --sdk_root=$SDK --licenses || true
+      - name: Compilar APK release
+        env:
+          P4A_RELEASE_KEYSTORE: /tmp/joscris.keystore
+          P4A_RELEASE_KEYALIAS: joscris
+          P4A_RELEASE_KEYSTORE_PASSWD: joscris2026
+          P4A_RELEASE_KEYALIAS_PASSWD: joscris2026
+        run: |
+          yes | buildozer android release > /tmp/log.txt 2>&1 && echo "COMPILOU" || echo "FALHOU"
+          grep -a -A 12 "What went wrong" /tmp/log.txt | head -n 40 || true
+          ls -la bin/ || true
+          test -f bin/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: registo11
+          path: /tmp/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MINHA-CHAVE-FINAL
+          path: /tmp/joscris.keystore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Jos-Cris-APK-release
+          path: bin/*
