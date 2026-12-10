@@ -1,0 +1,17 @@
+name: Build APK
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: kivy/buildozer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nome da app
+        run: sed -i 's/title = Jos-Cris/title = JOS-CRIS/' buildozer.spec
+      - name: Compilar APK
+        run: yes | buildozer android debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jos-Cris-APK
+          path: bin/*.apk
